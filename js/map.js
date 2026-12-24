@@ -122,7 +122,50 @@ function ensureMemoIcon(){
   ctx.fillStyle='#fff';ctx.font='13px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('記',16,14);
   map.addImage('kaido-memo-pin',ctx.getImageData(0,0,64,72),{pixelRatio:2});
 }
-function sync(){if(!styleReady)return;for(const [id,v] of layers){if(!map.getSource(id))map.addSource(id,{type:'geojson',data:v.data});else map.getSource(id).setData(v.data);if(!map.getLayer(id)){if(id==='memo'){ensureMemoIcon();map.addLayer({id,type:'symbol',source:id,layout:{'icon-image':'kaido-memo-pin','icon-anchor':'bottom','icon-allow-overlap':true,'icon-ignore-placement':true,'icon-pitch-alignment':'viewport','icon-rotation-alignment':'viewport'}});}else map.addLayer({id,type:v.type,source:id,paint:v.paint});}map.setLayoutProperty(id,'visibility',enabled.has(id)?'visible':'none');}for(const id of ['buffer','route','walk',...OSM_LAYERS.map(x=>x.key),'memo','anim-line','anim-point'])if(map.getLayer(id))map.moveLayer(id);}
+// Procedural traveler icon: no external image files or fonts required.
+const travelerFrames=['rest','step0','step1','step2','step3','step4','step5','step6','step7'];
+function ensureTravelerIcons(){
+  for(const name of travelerFrames){
+    const id='kaido-traveler-'+name;if(map.hasImage(id))continue;
+    const canvas=document.createElement('canvas');canvas.width=112;canvas.height=128;
+    const c=canvas.getContext('2d');c.scale(2,2);c.lineJoin='round';c.lineCap='round';
+    const rest=name==='rest', phase=rest?0:Number(name.slice(4))*Math.PI/4;
+    const swing=rest?0:Math.sin(phase)*8, bob=rest?0:Math.abs(Math.sin(phase))*1.5;
+    function shape(points,fill,stroke='#493a2b',width=1.2){c.beginPath();points.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.closePath();c.fillStyle=fill;c.fill();c.strokeStyle=stroke;c.lineWidth=width;c.stroke();}
+    function line(points,color,width){c.beginPath();points.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.strokeStyle=color;c.lineWidth=width;c.stroke();}
+    c.fillStyle='rgba(54,39,25,.22)';c.beginPath();c.ellipse(28,60,15,2.5,0,0,Math.PI*2);c.fill();
+    c.save();c.translate(0,-bob);
+    // Legs, white tabi and straw sandals.
+    for(const [i,dx] of [[0,-swing],[1,swing]]){const x=26+i*5, foot=x+dx, lift=rest?0:Math.max(0,(i?1:-1)*Math.cos(phase))*3;
+      line([[x,39],[x+dx*.45,49],[foot,57-lift]],i?'#344e65':'#24394b',6);
+      line([[x+dx*.45,49],[foot,57-lift]],'#e9e3cf',3.5);
+      shape([[foot-2,55-lift],[foot+5,55-lift],[foot+7,58-lift],[foot-3,59-lift]],'#f6efdf');
+      line([[foot-3,59-lift],[foot+7,58-lift]],'#a48046',2);
+    }
+    // Indigo kimono and cloth bundle.
+    shape([[23,22],[34,23],[38,43],[18,43],[20,30]],'#42647b');
+    shape([[19,24],[10,26],[8,37],[17,41],[22,34]],'#ad8655');
+    line([[12,27],[18,37],[13,39]],'#755438',1.2);
+    line([[21,35],[36,35]],'#b9a37b',3);
+    line([[23,24],[30,31],[33,24]],'#e9e3cf',1.5);
+    const arm=rest?0:-swing*.55;
+    line([[32,27],[35+arm*.4,34],[39+arm,39]],'#293f52',6);
+    line([[35+arm*.4,34],[39+arm,39]],'#52738a',3.5);
+    c.fillStyle='#e8bb8b';c.beginPath();c.arc(39+arm,39,2.6,0,Math.PI*2);c.fill();
+    // Face in profile, then broad woven kasa.
+    shape([[25,12],[35,13],[37,18],[40,20],[36,22],[34,26],[26,24],[23,19]],'#e8bb8b');
+    c.fillStyle='#493a2b';c.beginPath();c.arc(35,18,0.9,0,Math.PI*2);c.fill();
+    shape([[9,16],[24,4],[29,3],[45,15],[39,18],[16,19]],'#c6a36b');
+    line([[24,5],[16,16]],'#957345',.9);line([[28,5],[29,17]],'#957345',.9);line([[30,6],[40,16]],'#957345',.9);
+    line([[10,17],[25,19],[43,16]],'#765738',1.4);line([[22,19],[26,25]],'#765738',.9);
+    c.restore();map.addImage(id,c.getImageData(0,0,112,128),{pixelRatio:2});
+  }
+}
+function travelerImage(){return 'kaido-traveler-'+(playing?'step'+Math.floor(performance.now()/110)%8:'rest');}
+function addTravelerLayer(){ensureTravelerIcons();map.addLayer({id:'anim-point',type:'symbol',source:'anim-point',layout:{'icon-image':travelerImage(),'icon-anchor':'bottom','icon-allow-overlap':true,'icon-ignore-placement':true,'icon-pitch-alignment':'viewport','icon-rotation-alignment':'viewport'}});}
+function updateTravelerPose(){if(styleReady&&map.getLayer('anim-point')){const id=travelerImage();if(map.getLayoutProperty('anim-point','icon-image')!==id)map.setLayoutProperty('anim-point','icon-image',id);}}
+
+function sync(){if(!styleReady)return;for(const [id,v] of layers){if(!map.getSource(id))map.addSource(id,{type:'geojson',data:v.data});else map.getSource(id).setData(v.data);if(!map.getLayer(id)){if(id==='anim-point'){addTravelerLayer();}else if(id==='memo'){ensureMemoIcon();map.addLayer({id,type:'symbol',source:id,layout:{'icon-image':'kaido-memo-pin','icon-anchor':'bottom','icon-allow-overlap':true,'icon-ignore-placement':true,'icon-pitch-alignment':'viewport','icon-rotation-alignment':'viewport'}});}else map.addLayer({id,type:v.type,source:id,paint:v.paint});}map.setLayoutProperty(id,'visibility',enabled.has(id)?'visible':'none');}for(const id of ['buffer','route','walk',...OSM_LAYERS.map(x=>x.key),'memo','anim-line','anim-point'])if(map.getLayer(id))map.moveLayer(id);}
 function toggle(id,on){on?enabled.add(id):enabled.delete(id);sync();}
 const bases=[['地理院地図（標準地図）','std'],['地理院地図（淡色地図）','pale'],['OpenStreetMap','osm'],['数値地図25000（土地条件）','lcm25k_2012'],['全国最新写真（シームレス）','seamlessphoto'],['1961～1969年の写真','ort_old10'],['色別標高図','relief'],['れきちず','history'],['OpenFreeMap Liberty','ofm-liberty'],['OpenFreeMap Positron','ofm-positron'],['OpenFreeMap Bright','ofm-bright']];for(const [label,key] of bases)$('basemap').add(new Option(label,key));$('basemap').onchange=()=>{popup?.remove();styleReady=false;const key=$('basemap').value;map.setStyle(key==='history'?'https://rekichizu.jp/api/data/styles/street/style.json':key.startsWith('ofm-')?'https://tiles.openfreemap.org/styles/'+key.slice(4):raster(key),{diff:false});};map.on('style.load',()=>{styleReady=true;applyTerrain();applyBuildings();sync();const el=$('history-credit');if(el)el.hidden=$('basemap').value!=='history';});const credit=document.createElement('div');credit.id='history-credit';credit.hidden=true;credit.innerHTML='<a href="https://rekichizu.jp/">れきちず</a> / <a href="https://creativecommons.org/licenses/by-nc-nd/4.0/">CC BY-NC-ND 4.0</a>';$('map').after(credit);
 const line={'line-color':'#8b4934','line-width':6,'line-opacity':.92};const circle=color=>({'circle-radius':5,'circle-color':color,'circle-stroke-color':'#fff','circle-stroke-width':1});
@@ -142,9 +185,9 @@ let anim=null,frame=0,playing=false,animToken=0,last=0;
 const fc=features=>({type:'FeatureCollection',features});const feature=(type,coordinates)=>({type:'Feature',properties:{},geometry:{type,coordinates}});
 function dist(a,b){return new maplibregl.LngLat(a[0],a[1]).distanceTo(new maplibregl.LngLat(b[0],b[1]));}
 function prepare(d){const parts=[];let prev=[139.7744,35.6837];const dates=dateButtons.map(b=>b.dataset.date);const fs=[...d.features].sort((a,b)=>dates.indexOf(String(a.properties['日付']).trim())-dates.indexOf(String(b.properties['日付']).trim()));for(const f of fs){const g=f.geometry;if(!g)continue;const pending=(g.type==='LineString'?[g.coordinates]:g.type==='MultiLineString'?g.coordinates:[]).filter(x=>x.length>1).map(x=>x.map(c=>c.slice(0,2)));while(pending.length){let best=Infinity,idx=0,rev=false;pending.forEach((c,i)=>{for(const r of [false,true]){const v=dist(prev,r?c[c.length-1]:c[0]);if(v<best){best=v;idx=i;rev=r;}}});const c=pending.splice(idx,1)[0];if(rev)c.reverse();parts.push(c);prev=c[c.length-1];}}let total=0;const edges=[];parts.forEach((c,i)=>{for(let j=1;j<c.length;j++){const len=dist(c[j-1],c[j]);if(len>0){edges.push({a:c[j-1],b:c[j],start:total,len,i});total+=len;}}});if(!total)throw Error('再生可能なルートがありません');return {edges,total,pos:0};}
-function renderAnimation(){if(!anim)return;const lines=[];let point=anim.edges[0].a;for(const e of anim.edges){if(e.start>anim.pos)break;const t=Math.min(1,(anim.pos-e.start)/e.len);point=[e.a[0]+(e.b[0]-e.a[0])*t,e.a[1]+(e.b[1]-e.a[1])*t];if(!lines[e.i])lines[e.i]=[e.a];lines[e.i].push(point);if(t<1)break;}const lineData=fc(lines.filter(c=>c&&c.length>1).map(c=>feature('LineString',c)));const pointData=fc([feature('Point',point)]);for(const [id,data,type,paint] of [['anim-line',lineData,'line',{'line-color':'#ef8125','line-width':8}],['anim-point',pointData,'circle',{'circle-color':'#c52e23','circle-radius':9,'circle-stroke-color':'#fff','circle-stroke-width':3}]]){layers.set(id,{data,type,paint});enabled.add(id);if(styleReady){if(map.getSource(id))map.getSource(id).setData(data);else{map.addSource(id,{type:'geojson',data});map.addLayer({id,type,source:id,paint});}map.setLayoutProperty(id,'visibility','visible');}}if($('anim-follow').checked&&styleReady)map.jumpTo({center:point});$('anim-progress').value=Math.round(anim.pos/anim.total*100)+'%';}
-function tick(t){if(!playing)return;if(last)anim.pos=Math.min(anim.total,anim.pos+Math.min(t-last,100)*anim.total/90000*Number($('anim-speed').value));last=t;renderAnimation();if(anim.pos>=anim.total){playing=false;return;}frame=requestAnimationFrame(tick);}
-function pauseAnimation(){playing=false;cancelAnimationFrame(frame);last=0;}
+function renderAnimation(){if(!anim)return;const lines=[];let point=anim.edges[0].a;for(const e of anim.edges){if(e.start>anim.pos)break;const t=Math.min(1,(anim.pos-e.start)/e.len);point=[e.a[0]+(e.b[0]-e.a[0])*t,e.a[1]+(e.b[1]-e.a[1])*t];if(!lines[e.i])lines[e.i]=[e.a];lines[e.i].push(point);if(t<1)break;}const lineData=fc(lines.filter(c=>c&&c.length>1).map(c=>feature('LineString',c)));const pointData=fc([feature('Point',point)]);for(const [id,data,type,paint] of [['anim-line',lineData,'line',{'line-color':'#ef8125','line-width':8}],['anim-point',pointData,'symbol',{}]]){layers.set(id,{data,type,paint});enabled.add(id);if(styleReady){if(map.getSource(id))map.getSource(id).setData(data);else{map.addSource(id,{type:'geojson',data});if(id==='anim-point')addTravelerLayer();else map.addLayer({id,type,source:id,paint});}map.setLayoutProperty(id,'visibility','visible');}}updateTravelerPose();if($('anim-follow').checked&&styleReady)map.jumpTo({center:point});$('anim-progress').value=Math.round(anim.pos/anim.total*100)+'%';}
+function tick(t){if(!playing)return;if(last)anim.pos=Math.min(anim.total,anim.pos+Math.min(t-last,100)*anim.total/90000*Number($('anim-speed').value));last=t;renderAnimation();if(anim.pos>=anim.total){playing=false;updateTravelerPose();return;}frame=requestAnimationFrame(tick);}
+function pauseAnimation(){playing=false;cancelAnimationFrame(frame);last=0;updateTravelerPose();}
 function resetAnimation(){animToken++;pauseAnimation();anim=null;for(const id of ['anim-line','anim-point']){enabled.delete(id);if(styleReady&&map.getLayer(id))map.setLayoutProperty(id,'visibility','none');}$('anim-progress').value='0%';}
 $('anim-date').onchange=resetAnimation;$('anim-pause').onclick=()=>{animToken++;pauseAnimation();};$('anim-reset').onclick=resetAnimation;$('anim-play').onclick=async()=>{if(playing)return;const token=++animToken;try{if(!anim){const d=await get('tokaido_route_hizuke.geojson');if(token!==animToken)return;const date=$('anim-date').value;anim=prepare({...d,features:d.features.filter(f=>!date||String(f.properties['日付']).trim()===date)});}if(anim.pos>=anim.total)anim.pos=0;playing=true;last=0;frame=requestAnimationFrame(tick);}catch(e){toast(e.message);}};
 
